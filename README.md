@@ -1,7 +1,7 @@
 # Simulasi Penghitungan Suara Terenkripsi dengan EC ElGamal dan Verifikasi Surat Suara Menggunakan ECDSA
 
 <p align="center">
-  <img alt="Python" src="https://img.shields.io/badge/Python-3776AB?style=for-the-badge&amp;logo=python&amp;logoColor=white">
+  <img alt="Python" src="https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white">
   <img alt="PyCryptodome" src="https://img.shields.io/badge/PyCryptodome-555555?style=for-the-badge">
   <img alt="Kurva P-256" src="https://img.shields.io/badge/Kurva-P--256-16803C?style=for-the-badge">
 </p>
@@ -11,16 +11,11 @@
 
 ## Anggota Kelompok 5
 
-| No. | Nama | NRP |
-| --- | --- | --- |
-| 1 | **Putu Yudi Nandanjaya Wiraguna** | `5027241080` |
-| 2 | **Raihan Fahri Ghazali** | `5027241061` |
-| 3 | **I Gede Bagus Saka Sinatrya** | `5027241088` |
-
-| Identitas | Keterangan |
-| --- | --- |
-| Kelas | [Isi kelas] |
-| Dosen pengampu | [Isi nama dosen] |
+| No. | Nama                                    | NRP            |
+| --- | --------------------------------------- | -------------- |
+| 1   | **Putu Yudi Nandanjaya Wiraguna** | `5027241080` |
+| 2   | **Raihan Fahri Ghazali**          | `5027241061` |
+| 3   | **I Gede Bagus Saka Sinatrya**    | `5027241088` |
 
 ## Abstrak
 
