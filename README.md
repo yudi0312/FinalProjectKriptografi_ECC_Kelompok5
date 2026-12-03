@@ -1,10 +1,24 @@
 # Simulasi Penghitungan Suara Terenkripsi dengan EC ElGamal dan Verifikasi Surat Suara Menggunakan ECDSA
 
-**Final Project Kriptografi · Kelompok 5**
+<p align="center">
+  <img alt="Python" src="https://img.shields.io/badge/Python-3776AB?style=for-the-badge&amp;logo=python&amp;logoColor=white">
+  <img alt="PyCryptodome" src="https://img.shields.io/badge/PyCryptodome-555555?style=for-the-badge">
+  <img alt="Kurva P-256" src="https://img.shields.io/badge/Kurva-P--256-16803C?style=for-the-badge">
+</p>
+
+<p align="center"><strong>Penghitungan Suara Terenkripsi dengan EC ElGamal dan ECDSA di Python</strong></p>
+<p align="center"><em>Tugas Mata Kuliah Kriptografi · Semester 5</em></p>
+
+## Anggota Kelompok 5
+
+| No. | Nama | NRP |
+| --- | --- | --- |
+| 1 | **Putu Yudi Nandanjaya Wiraguna** | `5027241080` |
+| 2 | **Raihan Fahri Ghazali** | `5027241061` |
+| 3 | **I Gede Bagus Saka Sinatrya** | `5027241088` |
 
 | Identitas | Keterangan |
 | --- | --- |
-| Anggota kelompok | [Isi nama dan NRP setiap anggota] |
 | Kelas | [Isi kelas] |
 | Dosen pengampu | [Isi nama dosen] |
 
@@ -26,7 +40,7 @@ Tujuan proyek adalah menjelaskan operasi titik kurva eliptik yang memungkinkan p
 
 Pada medan prima $\mathbb{F}_p$, kurva eliptik dalam bentuk Weierstrass pendek dapat ditulis sebagai $y^2 = x^3 + ax + b \pmod p$. P-256 menetapkan parameter kurva dan titik generator $G$. Titik-titik pada kurva, bersama titik identitas $\mathcal{O}$, membentuk grup terhadap penjumlahan titik. Untuk sembarang titik $P$, berlaku $P + \mathcal{O} = P$, dan $0G = \mathcal{O}$. Perkalian skalar $kG$ menyatakan penjumlahan $G$ sebanyak $k$ kali.
 
-*Elliptic Curve Discrete Logarithm Problem* (ECDLP) adalah masalah mencari $k$ dari pasangan $G$ dan $kG$. Pada grup P-256, menghitung $kG$ untuk $k$ yang diketahui mudah dilakukan, sementara mencari skalar rahasia dari titik publiknya sulit secara komputasi. Pemulihan total suara di proyek ini dapat dilakukan dengan membandingkan enam kemungkinan karena totalnya diketahui berada dalam rentang 0–5. [ECC Part 1](materi/ECC%20Part%201.pdf) · [ECC Part 2, hlm. 19–32](materi/ECC%20Part%202.pdf)
+*Elliptic Curve Discrete Logarithm Problem* (ECDLP) adalah masalah mencari $k$ dari pasangan $G$ dan $kG$. Pada grup P-256, menghitung $kG$ untuk $k$ yang diketahui mudah dilakukan, sementara mencari skalar rahasia dari titik publiknya sulit secara komputasi. Pemulihan total suara di proyek ini dapat dilakukan dengan membandingkan enam kemungkinan karena totalnya diketahui berada dalam rentang 0–5. [ECC Part 1](<materi/ECC%20Part%201.pdf>) · [ECC Part 2, hlm. 19–32](<materi/ECC%20Part%202.pdf>)
 
 ### 2.2 Enkripsi dan penghitungan dengan EC ElGamal
 
@@ -46,7 +60,7 @@ S-dR &= \left(\sum_{i=1}^{n}m_i\right)G
 \end{aligned}
 $$
 
-Suku acak hilang karena $Q=dG$. Program mencocokkan titik hasil dengan $0G, G, \ldots, nG$ untuk memperoleh total Kandidat A. Total Kandidat B adalah $n$ dikurangi jumlah suara A. Ketika semua pemilih memilih B, hasil dekripsinya adalah titik identitas. Pengodean $mG$ dipilih agar penjumlahan titik mewakili penjumlahan suara. [ECC Part 2, hlm. 40–45](materi/ECC%20Part%202.pdf)
+Suku acak hilang karena $Q=dG$. Program mencocokkan titik hasil dengan $0G, G, \ldots, nG$ untuk memperoleh total Kandidat A. Total Kandidat B adalah $n$ dikurangi jumlah suara A. Ketika semua pemilih memilih B, hasil dekripsinya adalah titik identitas. Pengodean $mG$ dipilih agar penjumlahan titik mewakili penjumlahan suara. [ECC Part 2, hlm. 40–45](<materi/ECC%20Part%202.pdf>)
 
 ### 2.3 Verifikasi dengan ECDSA
 
@@ -75,13 +89,13 @@ Total Kandidat A dan Kandidat B
 
 Saat program dimulai, panitia membuat UUID baru untuk pemilihan dan satu pasangan kunci EC ElGamal. Program juga membuat lima pasangan kunci ECDSA dan mendaftarkan kunci publiknya untuk `P01` hingga `P05`. Kotak suara menggunakan daftar tersebut untuk verifikasi. Setelah paket diterima, kotak suara menyimpan salinan pasangan titik berdasarkan ID pemilih.
 
-| Komponen di [voting.py](voting.py) | Tanggung jawab |
-| --- | --- |
-| `encrypt_vote` | Memetakan A/B ke 1/0 dan menghasilkan pasangan titik dengan skalar acak baru. |
-| `SignedBallot` | Membawa ID pemilihan, ID pemilih, ciphertext, dan tanda tangan. Metode `digest` menghitung hash data yang ditandatangani. |
-| `sign_ballot` | Menandatangani hash dengan kunci privat ECDSA pemilih. |
-| `BallotBox.submit` | Memeriksa ID pemilihan, pemilih terdaftar, tanda tangan, dan suara ganda dalam urutan tersebut. |
-| `tally_votes` | Menjumlahkan ciphertext yang diterima, mendekripsi agregat, dan mencari total suara di rentang yang mungkin. |
+| Komponen di [voting.py](voting.py) | Tanggung jawab                                                                                                              |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `encrypt_vote`                  | Memetakan A/B ke 1/0 dan menghasilkan pasangan titik dengan skalar acak baru.                                               |
+| `SignedBallot`                  | Membawa ID pemilihan, ID pemilih, ciphertext, dan tanda tangan. Metode `digest` menghitung hash data yang ditandatangani. |
+| `sign_ballot`                   | Menandatangani hash dengan kunci privat ECDSA pemilih.                                                                      |
+| `BallotBox.submit`              | Memeriksa ID pemilihan, pemilih terdaftar, tanda tangan, dan suara ganda dalam urutan tersebut.                             |
+| `tally_votes`                   | Menjumlahkan ciphertext yang diterima, mendekripsi agregat, dan mencari total suara di rentang yang mungkin.                |
 
 Hash SHA-256 dihitung dari susunan byte berikut.
 
@@ -136,18 +150,18 @@ Untuk video, jelaskan tiga status P01 secara berurutan. Program mengubah $C_2$ s
 
 Pengujian dijalankan pada Windows dengan Python **3.13.5** dan PyCryptodome **3.23.0**. Pemeriksaan fungsi menggunakan pasangan kunci P-256 dan paket bertanda tangan. Pemeriksaan terminal menjalankan aplikasi melalui proses terpisah dan membandingkan keluaran serta kode keluar.
 
-| Skenario | Hasil yang diharapkan | Hasil aktual |
-| --- | --- | --- |
-| Semua 32 urutan A/B untuk lima pemilih | Total sama dengan hitungan langsung | Seluruh 32 urutan cocok, termasuk semua A dan semua B. |
-| Ubah $C_1$ atau $C_2$ sambil mempertahankan tanda tangan | Kedua varian ditolak | Verifikasi ECDSA gagal pada kedua varian. Kotak suara tetap kosong. |
-| Tandatangani paket P01 dengan kunci P02 | Paket ditolak | Verifikasi terhadap kunci publik P01 gagal. |
-| Gunakan ID pemilih di luar daftar | Paket ditolak | Program melaporkan bahwa pemilih tidak terdaftar. |
-| Gunakan UUID sesi berbeda pada paket yang ditandatangani | Paket ditolak | Program melaporkan bahwa paket berasal dari pemilihan lain. |
-| Kirim paket sah dua kali | Paket diterima satu kali | Kotak suara berisi satu surat suara dan menolak kiriman kedua. |
-| Jalankan `--demo` dan `--demo --detail` | Lima suara diterima dan dua percobaan ditolak | Kedua mode menghasilkan A = 3 dan B = 2. Mode detail menampilkan `S - dR = 3G`. |
-| Ketik `X` sebelum pilihan yang sah | Program mengulang prompt pemilih yang sama | Prompt pemilih pertama muncul ulang dan demo input berakhir dengan lima suara diterima. |
-| Hentikan input setelah satu suara | Program berhenti tanpa hasil pemilihan | Terminal menampilkan pesan penghentian dan proses keluar dengan kode 1. |
-| Alihkan keluaran atau aktifkan `NO_COLOR` | Keluaran dapat dibaca dalam teks polos | Keluaran yang dialihkan bebas kode ANSI. Uji fungsi warna dengan `NO_COLOR` mengembalikan mode tanpa warna. |
+| Skenario                                                     | Hasil yang diharapkan                         | Hasil aktual                                                                                                  |
+| ------------------------------------------------------------ | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Semua 32 urutan A/B untuk lima pemilih                       | Total sama dengan hitungan langsung           | Seluruh 32 urutan cocok, termasuk semua A dan semua B.                                                        |
+| Ubah $C_1$ atau $C_2$ sambil mempertahankan tanda tangan | Kedua varian ditolak                          | Verifikasi ECDSA gagal pada kedua varian. Kotak suara tetap kosong.                                           |
+| Tandatangani paket P01 dengan kunci P02                      | Paket ditolak                                 | Verifikasi terhadap kunci publik P01 gagal.                                                                   |
+| Gunakan ID pemilih di luar daftar                            | Paket ditolak                                 | Program melaporkan bahwa pemilih tidak terdaftar.                                                             |
+| Gunakan UUID sesi berbeda pada paket yang ditandatangani     | Paket ditolak                                 | Program melaporkan bahwa paket berasal dari pemilihan lain.                                                   |
+| Kirim paket sah dua kali                                     | Paket diterima satu kali                      | Kotak suara berisi satu surat suara dan menolak kiriman kedua.                                                |
+| Jalankan `--demo` dan `--demo --detail`                  | Lima suara diterima dan dua percobaan ditolak | Kedua mode menghasilkan A = 3 dan B = 2. Mode detail menampilkan `S - dR = 3G`.                             |
+| Ketik `X` sebelum pilihan yang sah                         | Program mengulang prompt pemilih yang sama    | Prompt pemilih pertama muncul ulang dan demo input berakhir dengan lima suara diterima.                       |
+| Hentikan input setelah satu suara                            | Program berhenti tanpa hasil pemilihan        | Terminal menampilkan pesan penghentian dan proses keluar dengan kode 1.                                       |
+| Alihkan keluaran atau aktifkan `NO_COLOR`                  | Keluaran dapat dibaca dalam teks polos        | Keluaran yang dialihkan bebas kode ANSI. Uji fungsi warna dengan `NO_COLOR` mengembalikan mode tanpa warna. |
 
 Kecocokan pada 32 urutan menguji seluruh masukan A/B untuk lima pemilih, termasuk titik identitas ketika A memperoleh nol suara. Uji dengan ciphertext yang berubah dan uji pengiriman ulang memeriksa dua hal berbeda. Perubahan ciphertext membuat tanda tangan gagal diverifikasi, sedangkan paket yang dikirim ulang ditolak oleh pemeriksaan ID pemilih meskipun tanda tangannya sah. Hasil ini menguji perilaku prototipe pada skenario tersebut.
 
@@ -160,12 +174,12 @@ Kecocokan pada 32 urutan menguji seluruh masukan A/B untuk lima pemilih, termasu
 
 ## 7. Kesimpulan
 
-EC ElGamal memungkinkan lima surat suara dijumlahkan sebagai pasangan titik dan dihitung dengan mendekripsi satu agregat. ECDSA memverifikasi paket sebelum dimasukkan ke kotak suara, sedangkan pemeriksaan ID pemilih mencegah satu pemilih dihitung dua kali. Pada skenario demo, hasil $3G$ memberikan tiga suara untuk A dan dua untuk B, dan penghitungan cocok dengan hitungan langsung pada seluruh 32 urutan pilihan.
+EC ElGamal memungkinkan lima surat suara dijumlahkan sebagai pasangan titik dan dihitung dengan mendekripsi satu agregat. ECDSA memverifikasi paket sebelum dimasukkan gitke kotak suara, sedangkan pemeriksaan ID pemilih mencegah satu pemilih dihitung dua kali. Pada skenario demo, hasil $3G$ memberikan tiga suara untuk A dan dua untuk B, dan penghitungan cocok dengan hitungan langsung pada seluruh 32 urutan pilihan.
 
 ## Referensi
 
-1. Munir, R. [Elliptic Curve Cryptography (ECC), Bagian 1](materi/ECC%20Part%201.pdf).
-2. Munir, R. [Elliptic Curve Cryptography (ECC), Bagian 2](materi/ECC%20Part%202.pdf).
+1. Munir, R. [Elliptic Curve Cryptography (ECC), Bagian 1](<materi/ECC%20Part%201.pdf>).
+2. Munir, R. [Elliptic Curve Cryptography (ECC), Bagian 2](<materi/ECC%20Part%202.pdf>).
 3. PyCryptodome. [ECC](https://www.pycryptodome.org/src/public_key/ecc).
 4. PyCryptodome. [Digital Signature Algorithm (DSA and ECDSA)](https://www.pycryptodome.org/src/signature/dsa).
 5. Pornin, T. (2013). [RFC 6979 — Deterministic Usage of DSA and ECDSA](https://www.rfc-editor.org/rfc/rfc6979.html).
