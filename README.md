@@ -64,22 +64,8 @@ Program menggunakan mode `deterministic-rfc6979` dari PyCryptodome. Nonce ECDSA 
 
 ## 3. Desain sistem dan implementasi
 
-```text
-Pemilih P01–P05
-  |
-  v
-Validasi A/B -> Enkripsi EC ElGamal -> Tanda tangan ECDSA
-  |
-  v
-Kotak suara: periksa sesi, daftar pemilih, tanda tangan, dan suara ganda
-  |-- Paket ditolak: jumlah suara sah tetap
-  |
-  v
-Lima ciphertext diterima -> Jumlahkan pasangan titik -> Dekripsi agregat
-  |
-  v
-Total Kandidat A dan Kandidat B
-```
+<img width="1213" height="1296" alt="Indonesian Election Verification Flowchart" src="https://github.com/user-attachments/assets/8474e2f4-948d-4a2f-bd18-781da7d8b91e" />
+
 
 Saat program dimulai, panitia membuat UUID baru untuk pemilihan dan satu pasangan kunci EC ElGamal. Program juga membuat lima pasangan kunci ECDSA dan mendaftarkan kunci publiknya untuk `P01` hingga `P05`. Kotak suara menggunakan daftar tersebut untuk verifikasi. Setelah paket diterima, kotak suara menyimpan salinan pasangan titik berdasarkan ID pemilih.
 
