@@ -1,8 +1,15 @@
 import argparse
+import atexit
+import os
+import sys
 from collections.abc import Iterable
+from dataclasses import dataclass, replace
+from uuid import UUID, uuid4
 
+from Crypto.Hash import SHA256
 from Crypto.PublicKey import ECC
-from Crypto.PublicKey.ECC import EccPoint
+from Crypto.PublicKey.ECC import EccKey, EccPoint
+from Crypto.Signature import DSS
 
 
 CURVE = "P-256"
@@ -11,6 +18,55 @@ VOTER_COUNT = 5
 DEMO_CHOICES = ("A", "B", "A", "A", "B")
 
 Ciphertext = tuple[EccPoint, EccPoint]
+
+
+def encode_point(point: EccPoint) -> bytes:
+    if point.is_point_at_infinity():
+        return b"\x00"
+    x, y = point.xy
+    return b"\x04" + int(x).to_bytes(32, "big") + int(y).to_bytes(32, "big")
+
+
+@dataclass(frozen=True)
+class SignedBallot:
+    election_id: UUID
+    voter_id: str
+    ciphertext: Ciphertext
+    signature: bytes = b""
+
+    def digest(self):
+        first, second = self.ciphertext
+        # Voter IDs have three ASCII bytes, and point prefixes determine encoded length.
+        payload = b"ECC-VOTE\x01" + self.election_id.bytes + self.voter_id.encode("ascii")
+        return SHA256.new(payload + encode_point(first) + encode_point(second))
+
+
+def sign_ballot(ballot: SignedBallot, key: EccKey) -> SignedBallot:
+    signer = DSS.new(key, "deterministic-rfc6979")
+    return replace(ballot, signature=signer.sign(ballot.digest()))
+
+
+class BallotBox:
+    def __init__(self, election_id: UUID, public_keys: dict[str, EccKey]):
+        self.election_id = election_id
+        self.public_keys = public_keys
+        self.accepted: dict[str, Ciphertext] = {}
+
+    def submit(self, ballot: SignedBallot) -> None:
+        if ballot.election_id != self.election_id:
+            raise ValueError("Surat suara berasal dari pemilihan lain.")
+        key = self.public_keys.get(ballot.voter_id)
+        if key is None:
+            raise ValueError("Pemilih tidak terdaftar.")
+        try:
+            DSS.new(key, "deterministic-rfc6979").verify(ballot.digest(), ballot.signature)
+        except ValueError:
+            raise ValueError("Tanda tangan ECDSA tidak valid.") from None
+        if ballot.voter_id in self.accepted:
+            raise ValueError("Pemilih sudah mengirim suara.")
+
+        first, second = ballot.ciphertext
+        self.accepted[ballot.voter_id] = first.copy(), second.copy()
 
 
 def encrypt_vote(choice: str, public_point: EccPoint) -> Ciphertext:
@@ -44,48 +100,121 @@ def tally_votes(ballots: list[Ciphertext], private_scalar: int) -> tuple[int, in
 def interactive_choices() -> Iterable[str]:
     for voter in range(1, VOTER_COUNT + 1):
         while True:
-            choice = input(f"Pemilih {voter}, pilih kandidat A atau B: ").strip().upper()
+            choice = input(f"Pemilih {voter}/{VOTER_COUNT} [A/B]: ").strip().upper()
             if choice in ("A", "B"):
                 yield choice
                 break
             print("Pilihan tidak valid. Masukkan A atau B.")
 
 
-def format_point(point: EccPoint) -> str:
+def print_point(label: str, point: EccPoint) -> None:
     if point.is_point_at_infinity():
-        return "O"
+        print(f"  {label} = O")
+        return
     x, y = point.xy
-    return f"({int(x):064x}, {int(y):064x})"
+    print(f"  {label}:")
+    print(f"    x = {int(x):064x}")
+    print(f"    y = {int(y):064x}")
+
+
+def enable_terminal_color() -> bool:
+    if "NO_COLOR" in os.environ or not sys.stdout.isatty() or os.environ.get("TERM") == "dumb":
+        return False
+    if os.name != "nt":
+        return True
+
+    import ctypes
+    import msvcrt
+    from ctypes import wintypes
+
+    console = ctypes.windll.kernel32
+    handle = wintypes.HANDLE(msvcrt.get_osfhandle(sys.stdout.fileno()))
+    mode = wintypes.DWORD()
+    if not console.GetConsoleMode(handle, ctypes.byref(mode)):
+        return False
+    enable_virtual_terminal_processing = 0x0004
+    if not console.SetConsoleMode(handle, mode.value | enable_virtual_terminal_processing):
+        return False
+    atexit.register(console.SetConsoleMode, handle, mode.value)
+    return True
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Simulasi penghitungan suara EC ElGamal.")
+    parser = argparse.ArgumentParser(description="Simulasi pemilihan dengan EC ElGamal dan ECDSA.")
     parser.add_argument("--demo", action="store_true", help="Gunakan lima suara contoh.")
+    parser.add_argument("--detail", action="store_true", help="Tampilkan koordinat, verifikasi, dan langkah penghitungan.")
     args = parser.parse_args()
 
     election_key = ECC.generate(curve=CURVE)
+    election_id = uuid4()
+    voter_keys = {f"P{number:02}": ECC.generate(curve=CURVE) for number in range(1, VOTER_COUNT + 1)}
+    ballot_box = BallotBox(election_id, {voter: key.public_key() for voter, key in voter_keys.items()})
     choices = DEMO_CHOICES if args.demo else interactive_choices()
-    ballots: list[Ciphertext] = []
+    use_color = enable_terminal_color()
 
-    print("Pemilihan ketua kelas | EC ElGamal P-256")
+    def style(message: str, code: str) -> str:
+        return f"\x1b[{code}m{message}\x1b[0m" if use_color else message
+
+    def show_rejection(ballot: SignedBallot, scenario: str) -> None:
+        try:
+            ballot_box.submit(ballot)
+        except ValueError as error:
+            print(f"  {style('DITOLAK', '31')}  {scenario} | {error}")
+            return
+        raise RuntimeError(f"Paket demo semestinya ditolak: {scenario}.")
+
+    border = "+" + "-" * 46 + "+"
+    print(style(border, "36"))
+    print(style(f"| {'Pemilihan Ketua Kelas':44} |", "1;36"))
+    print(f"| {'EC ElGamal + ECDSA | P-256':44} |")
+    print(style(border, "36"))
+    print(f"\n{style('Verifikasi surat suara', '1;36')}")
+    print(f"  [{' ' * VOTER_COUNT}] 0/{VOTER_COUNT} suara sah")
     if args.demo:
         print(f"Pilihan demo: {', '.join(DEMO_CHOICES)}")
+    else:
+        print("Ketik A untuk Kandidat A atau B untuk Kandidat B.")
 
     try:
-        for choice in choices:
-            first, second = encrypt_vote(choice, election_key.pointQ)
-            ballots.append((first, second))
-            print(f"Suara terenkripsi {len(ballots)}/{VOTER_COUNT}")
-            print(f"  C1 = {format_point(first)}")
-            print(f"  C2 = {format_point(second)}")
+        for number, choice in enumerate(choices, start=1):
+            voter_id = f"P{number:02}"
+            ciphertext = encrypt_vote(choice, election_key.pointQ)
+            ballot = sign_ballot(SignedBallot(election_id, voter_id, ciphertext), voter_keys[voter_id])
+            first, second = ciphertext
+            if args.demo and number == 1:
+                show_rejection(replace(ballot, ciphertext=(first, second + GENERATOR)), "C2 diubah")
+
+            ballot_box.submit(ballot)
+            count = len(ballot_box.accepted)
+            progress = "#" * count + " " * (VOTER_COUNT - count)
+            print(f"  {style('DITERIMA', '32')} {voter_id} | [{progress}] {count}/{VOTER_COUNT} suara sah")
+            if args.detail:
+                print("  ECDSA valid untuk ID pemilihan, ID pemilih, C1, dan C2.")
+                print_point("C1", first)
+                print_point("C2", second)
+            if args.demo and number == 1:
+                show_rejection(ballot, "P01 dikirim ulang")
     except (EOFError, KeyboardInterrupt):
         print("\nPemilihan dihentikan sebelum semua suara masuk.")
         return 1
 
+    ballots = list(ballot_box.accepted.values())
+    print(f"\n{style('Penghitungan terenkripsi', '1;36')}")
+    print(f"Menjumlahkan {len(ballots)} pasangan titik dan mendekripsi hasil agregat.")
     count_a, count_b = tally_votes(ballots, election_key.d)
-    print(f"\nHasil dekripsi agregat dari {len(ballots)} suara")
-    print(f"Kandidat A: {count_a}")
-    print(f"Kandidat B: {count_b}")
+    if args.detail:
+        print("  R = jumlah C1")
+        print("  S = jumlah C2")
+        total_point = f"{count_a}G" if count_a else "0G (O)"
+        print(f"  S - dR = {total_point}")
+
+    print()
+    print(style(border, "36"))
+    print(style(f"| {'Hasil pemilihan':44} |", "1;36"))
+    score = f"Kandidat A: {count_a} suara   Kandidat B: {count_b} suara"
+    print(f"| {style(f'{score:44}', '1')} |")
+    print(f"| {f'Total suara sah: {len(ballots)}':44} |")
+    print(style(border, "36"))
     return 0
 
 
