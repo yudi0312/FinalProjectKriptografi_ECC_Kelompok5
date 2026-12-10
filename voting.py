@@ -1,12 +1,14 @@
 import argparse
 import atexit
 import os
+import re
 import sys
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from uuid import UUID, uuid4
 
 from Crypto.Hash import SHA256
+from Crypto.Math.Numbers import Integer
 from Crypto.PublicKey import ECC
 from Crypto.PublicKey.ECC import EccKey, EccPoint
 from Crypto.Signature import DSS
@@ -14,13 +16,49 @@ from Crypto.Signature import DSS
 
 CURVE = "P-256"
 GENERATOR = ECC.construct(curve=CURVE, d=1).pointQ
+P256_ORDER = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551
+SIGNATURE_SIZE = 64
 VOTER_COUNT = 5
 DEMO_CHOICES = ("A", "B", "A", "A", "B")
 
 Ciphertext = tuple[EccPoint, EccPoint]
 
 
+def validate_point(point: EccPoint, label: str) -> None:
+    if not isinstance(point, EccPoint) or point.curve != GENERATOR.curve:
+        raise ValueError(f"{label} harus berupa titik P-256.")
+
+
+def validate_ciphertext(ciphertext: Ciphertext) -> None:
+    if not isinstance(ciphertext, tuple) or len(ciphertext) != 2:
+        raise ValueError("Ciphertext harus berupa pasangan titik (C1, C2).")
+    first, second = ciphertext
+    validate_point(first, "C1")
+    validate_point(second, "C2")
+    if first.is_point_at_infinity():
+        raise ValueError("C1 tidak boleh berupa titik identitas.")
+
+
+def validate_ballot_ids(election_id: UUID, voter_id: str) -> None:
+    if not isinstance(election_id, UUID):
+        raise ValueError("ID pemilihan harus berupa UUID.")
+    if not isinstance(voter_id, str) or re.fullmatch(r"P[0-9]{2}", voter_id) is None:
+        raise ValueError("ID pemilih harus berupa P diikuti dua digit ASCII.")
+
+
+def validate_key(key: EccKey, *, private: bool) -> None:
+    if not isinstance(key, EccKey) or key.curve != GENERATOR.curve:
+        raise ValueError("Kunci ECDSA harus menggunakan P-256.")
+    if key.has_private() != private:
+        kind = "privat" if private else "publik"
+        raise ValueError(f"Kunci ECDSA harus berupa kunci {kind}.")
+    if key.pointQ.is_point_at_infinity():
+        raise ValueError("Titik publik ECDSA tidak boleh berupa titik identitas.")
+
+
 def encode_point(point: EccPoint) -> bytes:
+    """Encode a P-256 point for the signed payload."""
+    validate_point(point, "Titik")
     if point.is_point_at_infinity():
         return b"\x00"
     x, y = point.xy
@@ -34,7 +72,10 @@ class SignedBallot:
     ciphertext: Ciphertext
     signature: bytes = b""
 
-    def digest(self):
+    def digest(self) -> SHA256.SHA256Hash:
+        """Hash the election, voter, and ciphertext under the ballot domain."""
+        validate_ballot_ids(self.election_id, self.voter_id)
+        validate_ciphertext(self.ciphertext)
         first, second = self.ciphertext
         # Voter IDs have three ASCII bytes, and point prefixes determine encoded length.
         payload = b"ECC-VOTE\x01" + self.election_id.bytes + self.voter_id.encode("ascii")
@@ -42,36 +83,81 @@ class SignedBallot:
 
 
 def sign_ballot(ballot: SignedBallot, key: EccKey) -> SignedBallot:
+    """Return a ballot signed with the voter's P-256 private key."""
+    if not isinstance(ballot, SignedBallot):
+        raise ValueError("Surat suara harus berupa SignedBallot.")
+    validate_key(key, private=True)
     signer = DSS.new(key, "deterministic-rfc6979")
     return replace(ballot, signature=signer.sign(ballot.digest()))
 
 
 class BallotBox:
-    def __init__(self, election_id: UUID, public_keys: dict[str, EccKey]):
-        self.election_id = election_id
-        self.public_keys = public_keys
-        self.accepted: dict[str, Ciphertext] = {}
+    def __init__(self, election_id: UUID, public_keys: Mapping[str, EccKey]):
+        if not isinstance(election_id, UUID):
+            raise ValueError("ID pemilihan harus berupa UUID.")
+        if not isinstance(public_keys, Mapping):
+            raise ValueError("Registrasi harus berupa mapping ID pemilih ke kunci publik.")
+        self._election_id = election_id
+        self._public_keys: dict[str, EccKey] = {}
+        for voter_id, key in public_keys.items():
+            validate_ballot_ids(election_id, voter_id)
+            validate_key(key, private=False)
+            x, y = key.pointQ.xy
+            self._public_keys[voter_id] = ECC.construct(curve=CURVE, point_x=x, point_y=y)
+        self._accepted: dict[str, Ciphertext] = {}
+
+    @property
+    def election_id(self) -> UUID:
+        return self._election_id
+
+    def __len__(self) -> int:
+        return len(self._accepted)
+
+    @property
+    def accepted(self) -> dict[str, Ciphertext]:
+        """Return a detached snapshot indexed by voter ID."""
+        return {
+            voter_id: (first.copy(), second.copy())
+            for voter_id, (first, second) in self._accepted.items()
+        }
+
+    def ciphertexts(self) -> tuple[Ciphertext, ...]:
+        """Return a detached snapshot for tallying."""
+        return tuple(self.accepted.values())
 
     def submit(self, ballot: SignedBallot) -> None:
+        """Verify and store a defensive copy of an eligible ballot."""
+        if not isinstance(ballot, SignedBallot):
+            raise ValueError("Surat suara harus berupa SignedBallot.")
+        validate_ballot_ids(ballot.election_id, ballot.voter_id)
         if ballot.election_id != self.election_id:
             raise ValueError("Surat suara berasal dari pemilihan lain.")
-        key = self.public_keys.get(ballot.voter_id)
+        key = self._public_keys.get(ballot.voter_id)
         if key is None:
             raise ValueError("Pemilih tidak terdaftar.")
+        validate_ciphertext(ballot.ciphertext)
+        if not isinstance(ballot.signature, bytes) or len(ballot.signature) != SIGNATURE_SIZE:
+            raise ValueError("Tanda tangan ECDSA harus berupa 64 byte.")
+        first, second = ballot.ciphertext
+        verified_ballot = replace(ballot, ciphertext=(first.copy(), second.copy()))
+        digest = verified_ballot.digest()
         try:
-            DSS.new(key, "deterministic-rfc6979").verify(ballot.digest(), ballot.signature)
+            DSS.new(key, "deterministic-rfc6979").verify(digest, verified_ballot.signature)
         except ValueError:
             raise ValueError("Tanda tangan ECDSA tidak valid.") from None
-        if ballot.voter_id in self.accepted:
+        if ballot.voter_id in self._accepted:
             raise ValueError("Pemilih sudah mengirim suara.")
 
-        first, second = ballot.ciphertext
-        self.accepted[ballot.voter_id] = first.copy(), second.copy()
+        self._accepted[ballot.voter_id] = verified_ballot.ciphertext
 
 
 def encrypt_vote(choice: str, public_point: EccPoint) -> Ciphertext:
-    if choice not in ("A", "B"):
+    """Encrypt A as G and B as the identity using fresh EC ElGamal randomness."""
+    if not isinstance(choice, str) or choice not in ("A", "B"):
         raise ValueError("Pilihan harus A atau B.")
+    validate_point(public_point, "Kunci publik panitia")
+    if public_point.is_point_at_infinity():
+        raise ValueError("Kunci publik panitia tidak boleh berupa titik identitas.")
 
     # A generated P-256 key supplies a fresh random scalar r and its point rG.
     ephemeral_key = ECC.generate(curve=CURVE)
@@ -79,11 +165,29 @@ def encrypt_vote(choice: str, public_point: EccPoint) -> Ciphertext:
     return ephemeral_key.pointQ, message_point + public_point * ephemeral_key.d
 
 
-def tally_votes(ballots: list[Ciphertext], private_scalar: int) -> tuple[int, int]:
+def tally_votes(ballots: list[Ciphertext] | tuple[Ciphertext, ...], private_scalar: int | Integer) -> tuple[int, int]:
+    """Decrypt the aggregate and recover the bounded counts for A and B."""
+    count_a, count_b, _, _ = tally_details(ballots, private_scalar)
+    return count_a, count_b
+
+
+def tally_details(
+    ballots: list[Ciphertext] | tuple[Ciphertext, ...], private_scalar: int | Integer
+) -> tuple[int, int, EccPoint, EccPoint]:
+    """Return the final counts and the two encrypted aggregate points."""
+    if not isinstance(ballots, (list, tuple)):
+        raise ValueError("Daftar ciphertext harus berupa list atau tuple.")
+    if isinstance(private_scalar, bool) or not isinstance(private_scalar, (int, Integer)):
+        raise ValueError("Skalar privat harus berupa bilangan bulat.")
+    private_scalar = int(private_scalar)
+    if not 1 <= private_scalar < P256_ORDER:
+        raise ValueError("Skalar privat berada di luar rentang P-256.")
     aggregate_first = GENERATOR.point_at_infinity()
     aggregate_second = GENERATOR.point_at_infinity()
 
-    for first, second in ballots:
+    for ciphertext in ballots:
+        validate_ciphertext(ciphertext)
+        first, second = ciphertext
         aggregate_first = aggregate_first + first
         aggregate_second = aggregate_second + second
 
@@ -91,7 +195,7 @@ def tally_votes(ballots: list[Ciphertext], private_scalar: int) -> tuple[int, in
     candidate_point = GENERATOR.point_at_infinity()
     for count_a in range(len(ballots) + 1):
         if candidate_point == total_point:
-            return count_a, len(ballots) - count_a
+            return count_a, len(ballots) - count_a, aggregate_first, aggregate_second
         candidate_point = candidate_point + GENERATOR
 
     raise ValueError("Hasil dekripsi berada di luar rentang jumlah suara.")
@@ -185,7 +289,7 @@ def main() -> int:
                 show_rejection(replace(ballot, ciphertext=(first, second + GENERATOR)), "C2 diubah")
 
             ballot_box.submit(ballot)
-            count = len(ballot_box.accepted)
+            count = len(ballot_box)
             progress = "#" * count + " " * (VOTER_COUNT - count)
             print(f"  {style('DITERIMA', '32')} {voter_id} | [{progress}] {count}/{VOTER_COUNT} suara sah")
             if args.detail:
@@ -198,10 +302,14 @@ def main() -> int:
         print("\nPemilihan dihentikan sebelum semua suara masuk.")
         return 1
 
-    ballots = list(ballot_box.accepted.values())
+    ballots = ballot_box.ciphertexts()
     print(f"\n{style('Penghitungan terenkripsi', '1;36')}")
     print(f"Menjumlahkan {len(ballots)} pasangan titik dan mendekripsi hasil agregat.")
-    count_a, count_b = tally_votes(ballots, election_key.d)
+    try:
+        count_a, count_b = tally_votes(ballots, election_key.d)
+    except ValueError as error:
+        print(f"Penghitungan gagal: {error}", file=sys.stderr)
+        return 1
     if args.detail:
         print("  R = jumlah C1")
         print("  S = jumlah C2")

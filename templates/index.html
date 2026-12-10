@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>ECCVote — Simulasi Pemilihan Terenkripsi</title>
+  <link rel="icon" href="{{ url_for('static', filename='mark.svg') }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script defer src="{{ url_for('static', filename='app.js') }}"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="shell bar">
+      <a class="brand" href="#dashboard"><span class="mark" aria-hidden="true">◇</span>ECCVote</a>
+      <nav aria-label="Navigasi utama">
+        <a href="#dashboard">Dashboard</a><a href="#voting">Voting</a><a href="#explorer">Eksplorasi</a><a href="#lab">Security Lab</a><a href="#results">Hasil</a>
+      </nav>
+    </div>
+  </header>
+  <main class="shell">
+    <section id="dashboard" aria-labelledby="heading">
+      <div class="hero">
+        <div>
+          <p class="eyebrow">SIMULASI KRIPTOGRAFI · P-256</p>
+          <h1 id="heading">Pemilihan terenkripsi</h1>
+          <p class="tagline">Elliptic Curve Encrypted Voting System</p>
+          <div class="actions">
+            <button class="primary" id="start" disabled>Mulai Pemilihan</button>
+            <button class="light" id="demo" disabled>Jalankan Demo Otomatis</button>
+            <a id="continue" class="light button" href="#voting" hidden>Lanjutkan Voting</a>
+            <a id="view-result" class="light button" href="#results" hidden>Lihat Hasil</a>
+          </div>
+        </div>
+        <div class="illustration" aria-hidden="true">
+          <svg viewBox="0 0 340 180" fill="none">
+            <path d="M20 155H320M42 14V166" stroke="#46657b"/>
+            <path d="M52 138C98 140 99 78 146 83S207 138 247 62S290 38 314 29" stroke="#66e5cc" stroke-width="2"/>
+            <path d="M108 101L253 54M146 83V155M253 54V155" stroke="#79aabc" stroke-dasharray="4 5"/>
+            <circle cx="146" cy="83" r="5" fill="#66e5cc"/><circle cx="253" cy="54" r="5" fill="#66e5cc"/>
+            <text x="156" y="75">G</text><text x="266" y="53">Q = dG</text>
+          </svg>
+          <span>Ilustrasi konsep · bukan plot titik P-256</span>
+        </div>
+      </div>
+      <p id="notice" class="notice" role="status">Memuat status pemilihan…</p>
+      <div class="stats">
+        <div><span>Status sesi</span><strong id="status">—</strong></div>
+        <div><span>Terdaftar</span><strong id="registered">—</strong></div>
+        <div><span>Ballot diterima</span><strong id="accepted">—</strong></div>
+        <div><span>Ballot ditolak</span><strong id="rejected">—</strong></div>
+      </div>
+      <div class="panel session">
+        <div>
+          <h2>Progres pemilihan</h2>
+          <p class="muted">Election ID <code id="election-id">—</code></p>
+          <label for="progress" id="progress-label">0 dari 5 pemilih</label>
+          <progress id="progress" value="0" max="5"></progress>
+          <ul id="voter-status" class="voters"></ul>
+          <button id="reset" class="outline" disabled>Reset Pemilihan</button>
+        </div>
+        <div class="algorithms">
+          <h3>Skema yang digunakan</h3>
+          <dl><dt>Enkripsi</dt><dd>EC ElGamal · P-256</dd><dt>Verifikasi</dt><dd>ECDSA · RFC 6979</dd><dt>Digest</dt><dd>SHA-256</dd><dt>Penghitungan</dt><dd>Homomorphic tallying</dd></dl>
+          <div class="actions"><a href="#explorer">Lihat Proses Kriptografi</a><a href="#lab">Buka Security Lab</a></div>
+        </div>
+      </div>
+    </section>
+    <section id="voting" class="panel" aria-labelledby="vote-heading">
+      <h2 id="vote-heading">Voting</h2>
+      <p class="muted">Pilih peran pemilih sintetis dan kandidat. Seluruh kunci dikelola oleh satu proses tepercaya.</p>
+      <form id="vote-form">
+        <fieldset id="vote-fields" disabled>
+          <label for="voter-select">ID pemilih</label>
+          <select id="voter-select" name="voter" required><option value="">Pilih ID pemilih</option></select>
+          <div class="candidates" role="group" aria-label="Kandidat">
+            <label><input type="radio" name="candidate" value="A" required><span><strong>Kandidat A</strong><small>Representasi m = 1</small></span></label>
+            <label><input type="radio" name="candidate" value="B" required><span><strong>Kandidat B</strong><small>Representasi m = 0</small></span></label>
+          </div>
+          <button class="primary">Konfirmasi pilihan</button>
+        </fieldset>
+      </form>
+      <p id="vote-feedback" class="muted" role="status">Mulai sesi untuk memilih.</p>
+    </section>
+    <section id="explorer" aria-labelledby="explorer-heading">
+      <h2 id="explorer-heading">Cryptographic Explorer</h2>
+      <div class="grid">
+        <article class="panel"><h3>Kurva P-256</h3><p class="formula">Q = dG</p><p>G adalah generator. Perkalian skalar d dengan G membentuk titik publik Q. Penjumlahan titik memiliki unsur identitas O.</p><div id="public-points"></div></article>
+        <article class="panel"><h3>EC ElGamal</h3><p class="formula">C1 = rG<br>C2 = mG + rQ</p><p>A dipetakan ke 1, B ke 0. Skalar r baru dibangkitkan untuk setiap enkripsi. Nilai r dan d tetap berada di backend.</p><div id="ciphertext"></div></article>
+        <article class="panel"><h3>SHA-256 &amp; ECDSA</h3><p class="formula">Domain · Election ID · Voter ID · C1 · C2</p><p>SHA-256 menghasilkan digest payload. ECDSA mengikat payload ke kunci pemilih. RFC 6979 menentukan nonce signing secara deterministik.</p><div id="verification"><p class="muted">Bukti akan tampil setelah ballot diterima.</p></div></article>
+        <article class="panel"><h3>Homomorphic tallying</h3><p class="formula">R = Σ C1 &nbsp;·&nbsp; S = Σ C2<br>S − dR = (Σ m)G</p><p>Pasangan ciphertext sah dijumlahkan terlebih dahulu. Hanya agregat yang didekripsi dan dicocokkan dengan kandidat titik dari 0G hingga 5G.</p><a href="#results">Lihat panel hasil</a></article>
+      </div>
+    </section>
+    <section id="lab" class="panel" aria-labelledby="lab-heading">
+      <h2 id="lab-heading">Security Lab</h2>
+      <p class="muted">Setiap skenario memakai sesi sintetis terpisah dari pemilihan utama.</p>
+      <div class="actions" id="lab-actions">
+        <button data-scenario="valid">Ballot sah</button><button data-scenario="tampering">Perubahan C2</button><button data-scenario="replay">Replay</button><button data-scenario="signature">Signature tidak valid</button><button data-scenario="cross-election">Lintas pemilihan</button>
+      </div>
+      <div id="lab-output" class="lab-output" role="status">Pilih skenario untuk menjalankan pemeriksaan.</div>
+      <details><summary>Security Limitations</summary><ul><li>ECDSA memeriksa integritas dan autentikasi kunci. Domain plaintext 0 atau 1 bergantung pada pembentuk ballot tepercaya.</li><li>Proses memegang semua kunci. Pemegang kunci panitia dapat mendekripsi ballot individual. Sistem tidak menyediakan anonimitas penuh.</li><li>Replay dibatasi UUID dan state sesi. Restart menghapus state dalam memori.</li></ul></details>
+    </section>
+    <section id="results" class="panel" aria-labelledby="results-heading">
+      <h2 id="results-heading">Hasil pemilihan</h2>
+      <p class="muted">Tally dapat dijalankan setelah lima ballot sah diterima.</p>
+      <button class="primary" id="tally" disabled>Jalankan tally</button>
+      <div id="tally-output" aria-live="polite"></div>
+    </section>
+  </main>
+  <footer class="shell">ECCVote · Simulasi pendidikan lokal · Kelompok 5</footer>
+  <dialog id="confirm-dialog">
+    <form method="dialog">
+      <h2 id="confirm-title">Konfirmasi</h2>
+      <p id="confirm-message"></p>
+      <div class="actions"><button value="cancel" autofocus>Batal</button><button class="primary" value="confirm">Lanjutkan</button></div>
+    </form>
+  </dialog>
+</body>
+</html>
