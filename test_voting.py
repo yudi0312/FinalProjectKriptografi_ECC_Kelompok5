@@ -11,6 +11,7 @@ from Crypto.PublicKey import ECC
 from voting import (
     CURVE,
     GENERATOR,
+    P256_ORDER,
     VOTER_COUNT,
     BallotBox,
     SignedBallot,
@@ -87,6 +88,56 @@ class VotingTests(unittest.TestCase):
         self.box.submit(self.ballot)
         self.assertEqual(len(self.box.accepted), 1)
         self.assert_rejected(self.ballot, "Pemilih sudah mengirim suara")
+
+    def test_probabilistic_encryption_ind_cpa(self):
+        ct1 = encrypt_vote("A", self.election_key.pointQ)
+        ct2 = encrypt_vote("A", self.election_key.pointQ)
+        self.assertNotEqual(ct1, ct2)
+        self.assertNotEqual(ct1[0], ct2[0])
+        self.assertNotEqual(ct1[1], ct2[1])
+
+    def test_rejects_point_at_infinity_c1(self):
+        _, second = self.ballot.ciphertext
+        invalid_ballot = replace(self.ballot, ciphertext=(GENERATOR.point_at_infinity(), second))
+        self.assert_rejected(invalid_ballot, "C1 tidak boleh berupa titik identitas")
+
+    def test_rejects_invalid_signature_length(self):
+        for bad_signature in (b"", b"\x00" * 63, b"\x00" * 65):
+            with self.subTest(length=len(bad_signature)):
+                self.assert_rejected(
+                    replace(self.ballot, signature=bad_signature),
+                    "Tanda tangan ECDSA harus berupa 64 byte",
+                )
+
+    def test_rejects_invalid_voter_id_format(self):
+        for invalid_id in ("P1", "P100", "X01"):
+            with self.subTest(voter_id=invalid_id):
+                self.assert_rejected(
+                    replace(self.ballot, voter_id=invalid_id),
+                    "ID pemilih harus berupa P diikuti dua digit ASCII",
+                )
+
+    def test_detects_malformed_plaintext_at_tally(self):
+        ephemeral = ECC.generate(curve=CURVE)
+        malformed_ciphertext = (
+            ephemeral.pointQ,
+            GENERATOR * 5 + self.election_key.pointQ * ephemeral.d,
+        )
+        malformed_ballot = sign_ballot(
+            SignedBallot(self.election_id, "P01", malformed_ciphertext),
+            self.voter_keys["P01"],
+        )
+        self.box.submit(malformed_ballot)
+        self.assertEqual(len(self.box), 1)
+        with self.assertRaisesRegex(ValueError, "Hasil dekripsi berada di luar rentang jumlah suara."):
+            tally_votes(self.box.ciphertexts(), self.election_key.d)
+
+    def test_rejects_out_of_range_private_scalar(self):
+        ballots = [self.ballot.ciphertext]
+        for bad_scalar in (0, -1, P256_ORDER, P256_ORDER + 1):
+            with self.subTest(scalar=bad_scalar):
+                with self.assertRaisesRegex(ValueError, "Skalar privat berada di luar rentang P-256"):
+                    tally_votes(ballots, bad_scalar)
 
 
 class DemoTests(unittest.TestCase):

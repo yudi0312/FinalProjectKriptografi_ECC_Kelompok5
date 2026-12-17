@@ -1,0 +1,37 @@
+# Python bytecode & caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Flask & local secrets
+instance/
+.env
+.env.*
+
+# Build & packaging
+build/
+dist/
+*.egg-info/
+
+# IDE, editors & local agent skills
+.vscode/
+.idea/
+.agents/
+*.swp
+*.swo
+
+# OS files
+Thumbs.db
+Desktop.ini
+.DS_Store

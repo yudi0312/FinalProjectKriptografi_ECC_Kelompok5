@@ -272,6 +272,10 @@ def main() -> int:
     print(style(f"| {'Pemilihan Ketua Kelas':44} |", "1;36"))
     print(f"| {'EC ElGamal + ECDSA | P-256':44} |")
     print(style(border, "36"))
+    if args.detail:
+        print(f"\n{style('Parameter sesi', '1;36')}")
+        print(f"  ID pemilihan = {election_id}")
+        print_point("Q", election_key.pointQ)
     print(f"\n{style('Verifikasi surat suara', '1;36')}")
     print(f"  [{' ' * VOTER_COUNT}] 0/{VOTER_COUNT} suara sah")
     if args.demo:
@@ -294,6 +298,7 @@ def main() -> int:
             print(f"  {style('DITERIMA', '32')} {voter_id} | [{progress}] {count}/{VOTER_COUNT} suara sah")
             if args.detail:
                 print("  ECDSA valid untuk ID pemilihan, ID pemilih, C1, dan C2.")
+                print(f"  Signature ECDSA (32 hex) = {ballot.signature.hex()[:32]}...")
                 print_point("C1", first)
                 print_point("C2", second)
             if args.demo and number == 1:
@@ -306,13 +311,16 @@ def main() -> int:
     print(f"\n{style('Penghitungan terenkripsi', '1;36')}")
     print(f"Menjumlahkan {len(ballots)} pasangan titik dan mendekripsi hasil agregat.")
     try:
-        count_a, count_b = tally_votes(ballots, election_key.d)
+        count_a, count_b, aggregate_r, aggregate_s = tally_details(ballots, election_key.d)
     except ValueError as error:
         print(f"Penghitungan gagal: {error}", file=sys.stderr)
         return 1
     if args.detail:
         print("  R = jumlah C1")
+        print_point("R", aggregate_r)
         print("  S = jumlah C2")
+        print_point("S", aggregate_s)
+        print_point("T = S - dR", aggregate_s + -(aggregate_r * election_key.d))
         total_point = f"{count_a}G" if count_a else "0G (O)"
         print(f"  S - dR = {total_point}")
 

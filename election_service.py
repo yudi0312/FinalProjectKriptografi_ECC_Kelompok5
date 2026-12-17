@@ -1,7 +1,7 @@
 """In-memory trusted ballot constructor for the local educational simulator."""
 
 from copy import deepcopy
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from threading import Lock
 from uuid import uuid4
 
@@ -14,7 +14,7 @@ from voting import (
 )
 
 VOTERS = tuple(f"P{number:02}" for number in range(1, VOTER_COUNT + 1))
-LAB_SCENARIOS = ("valid", "tampering", "replay", "signature", "cross-election")
+LAB_SCENARIOS = ("valid", "tampering", "replay", "signature", "cross-election", "malformed-vote")
 
 
 class ElectionConflict(ValueError):
@@ -39,6 +39,7 @@ class Election:
     box: BallotBox
     rejected: int = 0
     latest: dict | None = None
+    ballots: list[dict] = field(default_factory=list)
     result: dict | None = None
 
     @classmethod
@@ -64,16 +65,25 @@ class Election:
             "verification_key": public_point(self.voters[voter].pointQ),
         }
         self.box.submit(ballot)
+        self.ballots.append({
+            "voter_id": voter,
+            "c1": proof["c1"],
+            "c2": proof["c2"],
+            "digest": proof["digest"],
+            "signature": proof["signature"],
+        })
         self.latest = {**proof, "verified": True}
 
     def tally(self) -> None:
         a, b, r, s = tally_details(self.box.ciphertexts(), self.authority.d)
+        decrypted_point = public_point(s + -(r * self.authority.d))
         total = a + b
         self.result = {
             "a": a, "b": b, "total": total,
             "percent_a": 100 * a / total, "percent_b": 100 * b / total,
             "winner": "A" if a > b else "B" if b > a else None,
             "r": public_point(r), "s": public_point(s),
+            "decrypted": decrypted_point,
         }
 
 
@@ -105,6 +115,7 @@ class ElectionService:
             "generator": public_point(GENERATOR),
             "authority_key": public_point(election.authority.pointQ) if election is not None else None,
             "latest": deepcopy(election.latest) if election is not None else None,
+            "ballots": deepcopy(election.ballots) if election is not None else [],
             "result": deepcopy(election.result) if election is not None else None,
         }
 
@@ -184,6 +195,40 @@ def run_lab(scenario: str) -> dict:
     if scenario not in LAB_SCENARIOS:
         raise ElectionInputError("Skenario Security Lab tidak tersedia.")
     session = Election.create()
+    if scenario == "malformed-vote":
+        ephemeral = ECC.generate(curve=CURVE)
+        malformed_ct = (ephemeral.pointQ, GENERATOR * 5 + session.authority.pointQ * ephemeral.d)
+        malformed_ballot = sign_ballot(
+            SignedBallot(session.box.election_id, "P01", malformed_ct),
+            session.voters["P01"],
+        )
+        before = len(session.box)
+        session.box.submit(malformed_ballot)
+        after = len(session.box)
+        tally_failed = False
+        tally_error = ""
+        try:
+            tally_details(session.box.ciphertexts(), session.authority.d)
+        except ValueError as error:
+            tally_failed = True
+            tally_error = str(error)
+        expected_error = "Hasil dekripsi berada di luar rentang jumlah suara."
+        passed = after == before + 1 and tally_failed and tally_error == expected_error
+        return {
+            "scenario": scenario,
+            "expected": "GAGAL SAAT TALLY",
+            "actual": "GAGAL SAAT TALLY" if tally_failed else "DITERIMA",
+            "reason": (
+                f"Ballot 5G diterima kotak suara karena tanda tangan ECDSA P01 sah, namun gagal saat tally: "
+                f"{tally_error} Sistem nyata membutuhkan Zero-Knowledge Proof (ZKP) untuk membuktikan "
+                "plaintext bernilai 0 atau 1 tanpa membuka pilihan."
+            ),
+            "before": before,
+            "after": after,
+            "verification": "VALID",
+            "passed": passed,
+        }
+
     ballot = session.build("P01", "A")
     if scenario == "replay":
         session.box.submit(ballot)
